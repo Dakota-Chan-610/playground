@@ -1,0 +1,79 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - 'apps/backend/**'
+      - '.github/workflows/backend-ci.yml'
+  pull_request:
+    branches: [ main, develop ]
+    paths:
+      - 'apps/backend/**'
+      - '.github/workflows/backend-ci.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    
+    strategy:
+      matrix:
+        node-version: [18.x, 20.x]
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Use Node.js ${{ matrix.node-version }}
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ matrix.node-version }}
+        cache: 'npm'
+        cache-dependency-path: apps/backend/package-lock.json
+
+    - name: Install dependencies
+      working-directory: apps/backend
+      run: npm ci
+
+    - name: Run TypeScript type check
+      working-directory: apps/backend
+      run: npm run build
+
+    - name: Run tests (if available)
+      working-directory: apps/backend
+      run: npm test --if-present
+
+    - name: Check for security vulnerabilities
+      working-directory: apps/backend
+      run: npm audit --audit-level=moderate
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Use Node.js 20.x
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20.x'
+        cache: 'npm'
+        cache-dependency-path: apps/backend/package-lock.json
+
+    - name: Install dependencies
+      working-directory: apps/backend
+      run: npm ci
+
+    - name: Build application
+      working-directory: apps/backend
+      run: npm run build
+
+    - name: Upload build artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: backend-build
+        path: apps/backend/dist/
+        retention-days: 30
